@@ -29,6 +29,20 @@ export async function analyzeAndSave(item) {
   await Analysis.findOneAndUpdate({ caseId: item.id }, { $set: { caseId: item.id, status: 'PROCESSING', progress: 10, analysisStartedAt: new Date(), model: env.geminiModel, previousRuns }, $unset: { errorMessage: 1 } }, { upsert: true, new: true, setDefaultsOnInsert: true });
   try {
     const output = await analyzeCaseWithGemini(item);
+    // Keep the provider's evidence interpretation on the evidence record while
+    // never overwriting an authority correction.
+    for (const assessment of output.evidenceAssessments || []) {
+      const evidence = item.officialEvidence.id(assessment.fileId);
+      if (evidence) {
+        evidence.aiClassification = {
+          classification: assessment.classification,
+          relatedIssues: assessment.relatedIssues,
+          confidence: assessment.confidence,
+          reason: assessment.reason,
+          analyzedAt: assessment.analyzedAt
+        };
+      }
+    }
     const analysis = await Analysis.findOneAndUpdate({ caseId: item.id }, { $set: { ...output, caseId: item.id, status: 'COMPLETED', progress: 100, model: env.geminiModel, analysisCompletedAt: new Date(), previousRuns }, $unset: { errorMessage: 1 } }, { new: true, runValidators: true });
     item.status = 'ANALYZED'; item.resolutionCoverage = output.coverageScore; item.resolutionStatus = resolutionFor(output.issues); await item.save();
     return { analysis, case: item };

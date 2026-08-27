@@ -15,8 +15,14 @@ The web app and API URLs are controlled only by environment variables; no localh
 
 `React/Vite client → Express API → MongoDB`
 
-Authentication uses JWTs in HTTP-only cookies. The current analysis service is deterministic and deliberately conservative, so no OpenAI, Anthropic, Gemini, or other AI API key is required. MongoDB and the JWT signing secret are the only server-side secrets required by the current implementation.
+Authentication uses JWTs in HTTP-only cookies. Analysis can use the optional server-side Gemini integration (`GEMINI_API_KEY` and `GEMINI_MODEL`) and falls back safely when Gemini is unavailable. The final resolution coverage is always calculated deterministically by the backend.
 
 ## Limits
 
-Document storage integration and OCR remain planned. Phase 2 includes validated document metadata and schema-constrained analysis results without requiring Cloudinary credentials. If Cloudinary or a hosted AI provider is added later, its credentials must be introduced as server-only environment variables and never as `VITE_*` variables.
+Document storage integration and OCR remain planned. Authority evidence can be added at
+`POST /api/admin/cases/:id/evidence` with URL metadata, or with a bounded base64
+`content` data URL (`image/png`, `image/jpeg`, `application/pdf`, or `text/plain`).
+Content is sent to Gemini as real multimodal input when configured and is never
+persisted; uploads without content are recorded as `UNKNOWN` for later authority
+correction at `PATCH /api/admin/cases/:id/evidence/:evidenceId/classification`.
+Gemini credentials belong only in the server environment and must never be exposed through `VITE_*` variables.

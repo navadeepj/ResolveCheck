@@ -7,6 +7,8 @@ import { requireAuth, requireAuthorityAdmin } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { ok, fail } from '../lib/api.js';
 import Analysis from '../models/Analysis.js';
+import { validateEvidenceContent, EVIDENCE_CLASSIFICATIONS } from '../services/documentValidation.js';
+import { classifyEvidenceWithGemini } from '../services/ai/geminiService.js';
 
 const router = Router();
 router.use(requireAuth, requireAuthorityAdmin);
@@ -23,18 +25,26 @@ const event = (item, req, eventType, detail, metadata = {}) => CaseHistory.creat
   caseId: item.id, actorId: req.auth.sub, actorRole: req.auth.role, eventType, detail, metadata
 });
 const statuses = z.object({
-  administrativeStatus: z.enum(['SUBMITTED', 'ACKNOWLEDGED', 'UNDER_REVIEW', 'IN_PROGRESS', 'ACTION_TAKEN', 'RESPONSE_SUBMITTED', 'CLOSED']).optional(),
-  resolutionStatus: z.enum(['RESOLVED', 'PARTIALLY_RESOLVED', 'UNRESOLVED', 'INSUFFICIENT_INFORMATION']).optional()
-}).refine((v) => v.administrativeStatus || v.resolutionStatus, 'At least one status is required.');
+  administrativeStatus: z.enum(['SUBMITTED', 'ACKNOWLEDGED', 'UNDER_REVIEW', 'IN_PROGRESS', 'ACTION_TAKEN', 'RESPONSE_SUBMITTED', 'CLOSED'])
+}).strict();
 export const evidenceEntry = z.object({
-  url: z.string().url().max(2000),
+  url: z.string().url().max(2000).refine((value) => /^https?:\/\//i.test(value), 'Evidence URL must use HTTP(S).').optional(),
   title: z.string().trim().max(200).optional().default(''),
   description: z.string().trim().max(2000).optional().default(''),
   fileName: z.string().trim().max(255).optional(),
   fileType: z.string().trim().max(120).optional(),
   fileSize: z.number().int().nonnegative().max(25 * 1024 * 1024).optional(),
-  evidenceType: z.enum(['BEFORE', 'AFTER', 'OFFICIAL_DOCUMENT']).optional().default('OFFICIAL_DOCUMENT')
-}).strict();
+  evidenceType: z.enum(['BEFORE', 'AFTER', 'OFFICIAL_DOCUMENT']).optional().default('OFFICIAL_DOCUMENT'),
+  // Storage is not configured. Data URLs are bounded multimodal input only.
+  content: z.string().optional()
+}).strict().superRefine((value, ctx) => {
+  if (!value.url && !value.content) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Evidence URL or data URL content is required.' });
+  if (value.content) {
+    if (!value.fileType) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fileType'], message: 'fileType is required when content is supplied.' });
+    try { validateEvidenceContent(value.content, value.fileType); }
+    catch { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['content'], message: 'Evidence content must be a supported bounded base64 data URL matching fileType.' }); }
+  }
+});
 export const officialEvidence = z.array(evidenceEntry).max(20).optional().default([]);
 export const responseInput = z.object({
   text: z.string().trim().min(1).max(50000),
@@ -132,19 +142,22 @@ router.post('/cases/:id/response', asyncHandler(async (req, res) => {
 router.post('/cases/:id/evidence', asyncHandler(async (req, res) => {
   const item = await findCase(req.params.id);
   const input = evidenceEntry.parse(req.body);
-  item.officialEvidence.push({ ...input, uploadedBy: req.auth.sub });
+  const { content, ...metadata } = input;
+  let aiClassification = { classification: 'UNKNOWN', relatedIssues: [], confidence: 0, reason: 'No binary content was supplied for multimodal classification.' };
+  if (content) aiClassification = await classifyEvidenceWithGemini({ content, mimeType: input.fileType });
+  item.officialEvidence.push({ ...metadata, aiClassification, relatedIssues: aiClassification.relatedIssues, confidence: aiClassification.confidence, reason: aiClassification.reason, uploadedBy: req.auth.sub });
   await item.save(); await event(item, req, 'EVIDENCE_ADDED', 'Evidence metadata added.', {
     title: input.title, url: input.url, evidenceType: input.evidenceType,
     fileName: input.fileName, fileType: input.fileType, fileSize: input.fileSize
   });
-  ok(res, { case: item });
+  ok(res, { case: item, evidence: item.officialEvidence[item.officialEvidence.length - 1] }, 201);
 }));
 router.patch('/cases/:id/evidence/:evidenceId/classification', asyncHandler(async (req, res) => {
   const item = await findCase(req.params.id);
   if (!mongoose.isValidObjectId(req.params.evidenceId)) throw fail('EVIDENCE_NOT_FOUND', 'Evidence could not be found.', 404);
   const entry = item.officialEvidence.id(req.params.evidenceId);
   if (!entry) throw fail('EVIDENCE_NOT_FOUND', 'Evidence could not be found.', 404);
-  const input = z.object({ humanClassification: z.enum(['BEFORE', 'AFTER', 'COMPLETION_EVIDENCE', 'INSPECTION_REPORT', 'OFFICIAL_DOCUMENT', 'OTHER', 'UNKNOWN']) }).strict().parse(req.body);
+  const input = z.object({ humanClassification: z.enum(EVIDENCE_CLASSIFICATIONS) }).strict().parse(req.body);
   entry.humanClassification = input.humanClassification;
   entry.correctedBy = req.auth.sub;
   entry.correctedAt = new Date();
