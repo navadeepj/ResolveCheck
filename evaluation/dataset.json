@@ -1,0 +1,22 @@
+[
+  {"id":"road-01","complaint":"The road has potholes and the drain is blocked.","response":"The road was resurfaced yesterday.","expectedIssues":["potholes","drain"],"expectedStatuses":["RESOLVED","INSUFFICIENT_INFORMATION"]},
+  {"id":"road-02","complaint":"Road repairs and streetlight repair are needed.","response":"Both the road and streetlights were repaired.","expectedIssues":["road","streetlight"],"expectedStatuses":["RESOLVED","RESOLVED"]},
+  {"id":"road-03","complaint":"Streetlights are broken.","response":"Your request was registered.","expectedIssues":["streetlights"],"expectedStatuses":["INSUFFICIENT_INFORMATION"]},
+  {"id":"pension-01","complaint":"My pension has not arrived for two months.","response":"The pending pension was credited today.","expectedIssues":["pension delay"],"expectedStatuses":["RESOLVED"]},
+  {"id":"pension-02","complaint":"My pension is delayed and bank details are incorrect.","response":"Please correct your bank details.","expectedIssues":["pension delay","bank details"],"expectedStatuses":["INSUFFICIENT_INFORMATION","PARTIALLY_RESOLVED"]},
+  {"id":"water-01","complaint":"There is no water supply and the pipe is leaking.","response":"The leaking pipe was repaired.","expectedIssues":["water supply","pipe leak"],"expectedStatuses":["INSUFFICIENT_INFORMATION","RESOLVED"]},
+  {"id":"water-02","complaint":"Water supply is irregular.","response":"Supply will be monitored.","expectedIssues":["water supply"],"expectedStatuses":["INSUFFICIENT_INFORMATION"]},
+  {"id":"sanitation-01","complaint":"Garbage has not been collected and the drain smells.","response":"Garbage collection was completed.","expectedIssues":["garbage","drain"],"expectedStatuses":["RESOLVED","INSUFFICIENT_INFORMATION"]},
+  {"id":"sanitation-02","complaint":"The public toilet is dirty.","response":"Cleaning was completed and photographed.","expectedIssues":["toilet cleaning"],"expectedStatuses":["RESOLVED"]},
+  {"id":"electricity-01","complaint":"The transformer sparks and power fails daily.","response":"The transformer was inspected.","expectedIssues":["transformer","power failure"],"expectedStatuses":["PARTIALLY_RESOLVED","INSUFFICIENT_INFORMATION"]},
+  {"id":"electricity-02","complaint":"A fallen wire is unsafe.","response":"The wire was removed and supply made safe.","expectedIssues":["fallen wire"],"expectedStatuses":["RESOLVED"]},
+  {"id":"certificate-01","complaint":"My caste certificate application is pending.","response":"Your application is pending verification.","expectedIssues":["certificate delay"],"expectedStatuses":["INSUFFICIENT_INFORMATION"]},
+  {"id":"certificate-02","complaint":"My birth certificate contains a wrong date.","response":"The date was corrected and a new certificate issued.","expectedIssues":["wrong date"],"expectedStatuses":["RESOLVED"]},
+  {"id":"health-01","complaint":"The clinic has no doctor and no medicines.","response":"Medicines were supplied this week.","expectedIssues":["doctor availability","medicine availability"],"expectedStatuses":["INSUFFICIENT_INFORMATION","RESOLVED"]},
+  {"id":"transport-01","complaint":"The bus stop has no shelter and buses do not stop.","response":"A shelter tender was approved.","expectedIssues":["shelter","bus stoppage"],"expectedStatuses":["PARTIALLY_RESOLVED","INSUFFICIENT_INFORMATION"]},
+  {"id":"housing-01","complaint":"My housing benefit was rejected without explanation.","response":"The rejection reason was sent by post.","expectedIssues":["rejection explanation"],"expectedStatuses":["RESOLVED"]},
+  {"id":"school-01","complaint":"The school toilet has no water and the wall is damaged.","response":"The wall repair estimate is being prepared.","expectedIssues":["toilet water","wall damage"],"expectedStatuses":["INSUFFICIENT_INFORMATION","PARTIALLY_RESOLVED"]},
+  {"id":"land-01","complaint":"My land record has the wrong survey number.","response":"Please submit a copy of the sale deed.","expectedIssues":["survey number"],"expectedStatuses":["INSUFFICIENT_INFORMATION"]},
+  {"id":"road-04","complaint":"A speed breaker and pedestrian crossing are needed.","response":"A pedestrian crossing was painted.","expectedIssues":["speed breaker","crossing"],"expectedStatuses":["INSUFFICIENT_INFORMATION","RESOLVED"]},
+  {"id":"streetlight-02","complaint":"Two streetlights are off and cables are exposed.","response":"Both lights were restored; exposed cable work is scheduled.","expectedIssues":["streetlights","exposed cables"],"expectedStatuses":["RESOLVED","PARTIALLY_RESOLVED"]}
+]

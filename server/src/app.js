@@ -1,0 +1,18 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import { rateLimit } from 'express-rate-limit';
+import { env } from './config/env.js';
+import authRoutes from './routes/auth.routes.js';
+import caseRoutes from './routes/case.routes.js';
+import adminRoutes from './routes/admin.routes.js';
+import analyticsRoutes from './routes/analytics.routes.js';
+import aiRoutes from './routes/ai.routes.js';
+import { notFound, errorHandler } from './middleware/errorHandler.js';
+const app = express();
+app.set('trust proxy', 1);
+app.use(helmet()); app.use(cors({ origin: env.clientUrl, credentials: true })); app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 200, standardHeaders: 'draft-8', legacyHeaders: false })); app.use(express.json({ limit: '1mb' })); app.use(cookieParser());
+app.get('/api/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
+app.use('/api/auth', authRoutes); app.use('/api/cases', caseRoutes); app.use('/api/admin', adminRoutes); app.use('/api/analytics', analyticsRoutes); app.use('/api/ai', aiRoutes); app.use(notFound); app.use(errorHandler);
+export default app;

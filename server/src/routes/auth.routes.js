@@ -1,0 +1,20 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { z } from 'zod';
+import User from '../models/User.js';
+import { env } from '../config/env.js';
+import { ok, fail } from '../lib/api.js';
+import { requireAuth } from '../middleware/auth.js';
+import { asyncHandler } from '../middleware/asyncHandler.js';
+const router = Router();
+const credentials = z.object({ email: z.string().email(), password: z.string().min(8).max(72) });
+const registration = credentials.extend({ name: z.string().trim().min(2).max(80), role: z.any().optional() });
+const normalizedRole = (role) => role === 'citizen' ? 'USER' : role;
+const publicUser = (user) => ({ id: user.id, name: user.name, email: user.email, role: normalizedRole(user.role) });
+function setSession(res, user) { res.cookie('resolvecheck_session', jwt.sign({ sub: user.id, role: normalizedRole(user.role) }, env.jwtSecret, { expiresIn: '7d' }), { httpOnly: true, secure: env.isProduction, sameSite: env.isProduction ? 'none' : 'lax', maxAge: 604800000, path: '/' }); }
+router.post('/register', asyncHandler(async (req, res) => { const input = registration.parse(req.body); const user = await User.create({ name: input.name, email: input.email, passwordHash: await bcrypt.hash(input.password, 12), role: 'USER' }); setSession(res, user); ok(res, { user: publicUser(user) }, 201); }));
+router.post('/login', asyncHandler(async (req, res) => { const input = credentials.parse(req.body); const user = await User.findOne({ email: input.email }).select('+passwordHash'); if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) throw fail('INVALID_CREDENTIALS', 'Email or password is incorrect.', 401); setSession(res, user); ok(res, { user: publicUser(user) }); }));
+router.post('/logout', (_req, res) => { res.clearCookie('resolvecheck_session', { httpOnly: true, secure: env.isProduction, sameSite: env.isProduction ? 'none' : 'lax', path: '/' }); ok(res, { message: 'Signed out successfully.' }); });
+router.get('/me', requireAuth, asyncHandler(async (req, res) => { const user = await User.findById(req.auth.sub); if (!user) throw fail('UNAUTHENTICATED', 'Your account could not be found.', 401); ok(res, { user: publicUser(user) }); }));
+export default router;
