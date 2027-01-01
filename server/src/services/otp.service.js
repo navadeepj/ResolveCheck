@@ -59,7 +59,7 @@ export async function dispatchOtp({ channel, identifier, code, purpose }) {
     if (!response.ok) throw fail('OTP_DELIVERY_FAILED', 'Unable to deliver verification OTP right now.', 502);
     return;
   }
-  if (env.isProduction) {
+  if (env.isProduction && !env.allowDevOtpPreview) {
     throw fail('OTP_DELIVERY_NOT_CONFIGURED', 'OTP delivery provider is not configured for production.', 503);
   }
   console.info(`[ResolveCheck OTP][${purpose}] ${channel} -> ${identifier}: ${code}`);

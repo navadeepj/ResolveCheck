@@ -11,6 +11,7 @@ import { parseContactIdentifier, hashOtpCode, verifyOtpHash } from '../src/servi
 import { validateStoredBinary } from '../src/services/documentValidation.js';
 import { normalizeWorkflowLevel } from '../src/config/workflow.js';
 import { classifyEvidenceLocally } from '../src/services/resolution/localEvidenceClassifier.js';
+import { parseClientUrls, isOriginAllowed } from '../src/config/env.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -133,4 +134,19 @@ test('local evidence classifier differentiates before, inspection, and completio
   assert.equal(classifyEvidenceLocally({ fileName: 'site_inspection_report.pdf', fileType: 'application/pdf', hasContent: true }).classification, 'INSPECTION_REPORT');
   assert.equal(classifyEvidenceLocally({ fileName: 'after_repair.jpg', fileType: 'image/jpeg', hasContent: true }).classification, 'COMPLETION_EVIDENCE');
   assert.equal(classifyEvidenceLocally({ hasContent: false }).classification, 'UNKNOWN');
+});
+
+test('CORS config normalizes trailing slashes, multi-origin CLIENT_URL, and optional Vercel previews', () => {
+  const clientUrls = parseClientUrls('https://resolvecheck.vercel.app/, http://localhost:5173/');
+  assert.deepEqual(clientUrls, ['https://resolvecheck.vercel.app', 'http://localhost:5173']);
+
+  const strictConfig = { clientUrls, allowVercelPreviews: false };
+  assert.equal(isOriginAllowed('https://resolvecheck.vercel.app', strictConfig), true);
+  assert.equal(isOriginAllowed('https://resolvecheck.vercel.app/', strictConfig), true);
+  assert.equal(isOriginAllowed('https://resolvecheck-git-feat.vercel.app', strictConfig), false);
+  assert.equal(isOriginAllowed(undefined, strictConfig), true);
+
+  const previewConfig = { clientUrls, allowVercelPreviews: true };
+  assert.equal(isOriginAllowed('https://resolvecheck-git-feat.vercel.app', previewConfig), true);
+  assert.equal(isOriginAllowed('https://evil-site.example.com', previewConfig), false);
 });
