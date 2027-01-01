@@ -3,10 +3,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Document from '../models/Document.js';
+import { env } from '../config/env.js';
 import { decodeDataUrl, validateStoredBinary } from './documentValidation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
+export const UPLOADS_DIR = env.uploadDir ? path.resolve(env.uploadDir) : path.resolve(__dirname, '../../uploads');
 
 const EXT_BY_MIME = {
   'image/jpeg': '.jpg',

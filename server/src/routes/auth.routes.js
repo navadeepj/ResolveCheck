@@ -63,16 +63,20 @@ const publicUser = (user) => ({
   role: normalizedRole(user.role)
 });
 
+const sessionCookieOptions = () => ({
+  httpOnly: true,
+  secure: env.useSecureCrossSiteCookies,
+  sameSite: env.useSecureCrossSiteCookies ? 'none' : 'lax',
+  path: '/'
+});
+
 function setSession(res, user) {
   res.cookie(
     'resolvecheck_session',
     jwt.sign({ sub: user.id, role: normalizedRole(user.role) }, env.jwtSecret, { expiresIn: '7d' }),
     {
-      httpOnly: true,
-      secure: env.isProduction,
-      sameSite: env.isProduction ? 'none' : 'lax',
-      maxAge: 604800000,
-      path: '/'
+      ...sessionCookieOptions(),
+      maxAge: 604800000
     }
   );
 }
@@ -180,12 +184,7 @@ router.post('/login', authLimiter, asyncHandler(async (req, res) => {
 }));
 
 router.post('/logout', (_req, res) => {
-  res.clearCookie('resolvecheck_session', {
-    httpOnly: true,
-    secure: env.isProduction,
-    sameSite: env.isProduction ? 'none' : 'lax',
-    path: '/'
-  });
+  res.clearCookie('resolvecheck_session', sessionCookieOptions());
   ok(res, { message: 'Signed out successfully.' });
 });
 
