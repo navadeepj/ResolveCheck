@@ -1,6 +1,6 @@
 # ResolveCheck
 
-An evidence-first civic grievance verifier. ResolveCheck compares a citizen's complaint with the government response, shows issue-by-issue coverage, and generates a neutral, editable follow-up.
+An evidence-first civic grievance reporting, fact-checking, and resolution verification platform. Citizens register and sign in using verified Email or Phone OTP, upload validated problem photographs with a selected department, and track government officials through four stages (`Submitted` → `Under Review` → `Under Process` → `Completed`) until the Completed Track proof is posted and verified.
 
 ## Quick start
 
@@ -9,20 +9,12 @@ An evidence-first civic grievance verifier. ResolveCheck compares a citizen's co
 3. Run `npm install` from the repository root.
 4. Run `npm run dev`.
 
-The web app and API URLs are controlled only by environment variables; no localhost or secret fallback is built into the application.
-
 ## Architecture
 
-`React/Vite client → Express API → MongoDB`
+`React/Vite client → Express API → MongoDB + Local Verified File Storage`
 
-Authentication uses JWTs in HTTP-only cookies. Analysis can use the optional server-side Gemini integration (`GEMINI_API_KEY` and `GEMINI_MODEL`) and falls back safely when Gemini is unavailable. The final resolution coverage is always calculated deterministically by the backend.
-
-## Limits
-
-Document storage integration and OCR remain planned. Authority evidence can be added at
-`POST /api/admin/cases/:id/evidence` with URL metadata, or with a bounded base64
-`content` data URL (`image/png`, `image/jpeg`, `application/pdf`, or `text/plain`).
-Content is sent to Gemini as real multimodal input when configured and is never
-persisted; uploads without content are recorded as `UNKNOWN` for later authority
-correction at `PATCH /api/admin/cases/:id/evidence/:evidenceId/classification`.
-Gemini credentials belong only in the server environment and must never be exposed through `VITE_*` variables.
+- **Authentication:** Passwordless Email or Phone OTP verification (`POST /api/auth/otp/request`, `POST /api/auth/otp/verify`) plus password login for official accounts, backed by HTTP-only JWT cookies. In development (`NODE_ENV !== 'production'`), OTP previews are logged on the server and returned in `devOtpPreview` unless `OTP_WEBHOOK_URL` is configured.
+- **Validated Photograph Uploads:** `POST /api/uploads` decodes uploaded files, validates JPEG/PNG/WebP magic bytes and minimum image dimensions (`32×32` px), persists verified files to local storage + `Document` records, and serves them with access-control checks via `GET /api/files/:id`.
+- **4-Level Workflow & Fact-Check:** Officials inspect citizen photos, record fact-check verdicts (`PATCH /api/admin/cases/:id/fact-check`), advance stages across `SUBMITTED`, `UNDER_REVIEW`, `UNDER_PROCESS`, and `COMPLETED`, post interim updates, and publish the **Completed Track** (`POST /api/admin/cases/:id/response`) with completion photos.
+- **Deterministic Local Resolution Engine (No External AI API):** Resolution issue breakdown, local evidence classification, and coverage percentages are computed strictly deterministically on the backend using `analyzeText.js`, `localEvidenceClassifier.js`, and `scoreEngine.js`—requiring zero external Gemini or LLM APIs.
+- **Citizen Verification Loop:** Once marked `COMPLETED`, citizens inspect the Completed Track and after-photos and either confirm completion or dispute it (`POST /api/cases/:id/verify-completion`) to reopen review.

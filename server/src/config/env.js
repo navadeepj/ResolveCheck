@@ -13,8 +13,9 @@ export const env = {
   clientUrl: process.env.CLIENT_URL,
   adminEmail: process.env.ADMIN_EMAIL,
   adminPassword: process.env.ADMIN_PASSWORD,
-  geminiApiKey: process.env.GEMINI_API_KEY,
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+  otpExpiryMinutes: Number(process.env.OTP_EXPIRY_MINUTES) || 10,
+  otpWebhookUrl: process.env.OTP_WEBHOOK_URL || '',
+  allowDevOtpPreview: process.env.NODE_ENV !== 'production' && process.env.OTP_DEV_PREVIEW !== 'false',
   isProduction: process.env.NODE_ENV === 'production'
 };
 

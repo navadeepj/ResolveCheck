@@ -1,29 +1,67 @@
-import { calculateCoverage } from '../resolution/scoreEngine.js';
-import { requestGeminiAnalysis } from './geminiService.js';
-import { AI_ANALYSIS_VERSION } from './geminiSchemas.js';
+import { analyzeTexts } from '../resolution/analyzeText.js';
+import { classifyEvidenceLocally } from '../resolution/localEvidenceClassifier.js';
+import { resolutionFor } from '../resolution/scoreEngine.js';
 
-const category = (text) => /road|drain|streetlight|water|electric|sanitation/i.test(text) ? 'infrastructure' : /pension|benefit|certificate|payment/i.test(text) ? 'public_service' : 'general';
-const evidenceQuality = (issue) => issue.supportingEvidence.length && issue.status === 'RESOLVED' ? 'STRONG' : issue.supportingEvidence.length ? 'LIMITED' : 'INSUFFICIENT';
-export const resolutionFor = (issues) => {
-  if (!issues.length || issues.every((issue) => issue.status === 'INSUFFICIENT_INFORMATION')) return 'INSUFFICIENT_INFORMATION';
-  if (issues.every((issue) => issue.status === 'RESOLVED')) return 'RESOLVED';
-  if (issues.some((issue) => issue.status === 'RESOLVED' || issue.status === 'PARTIALLY_RESOLVED')) return 'PARTIALLY_RESOLVED';
-  return 'UNRESOLVED';
-};
+export const LOCAL_ANALYSIS_VERSION = 'local-v2';
+export const LOCAL_ANALYZER_MODEL = 'deterministic-rule-engine-v2';
 
-export async function analyzeCaseWithGemini(item) {
-  const raw = await requestGeminiAnalysis({ complaintText: item.complaintText, officialResponse: item.officialResponse?.text, officialUpdates: item.officialUpdates || [], evidence: item.officialEvidence || [] });
-  const allowedFileIds = new Set((item.officialEvidence || []).map((entry) => String(entry._id)));
-  if (raw.evidenceAssessments.some((entry) => !allowedFileIds.has(entry.fileId))) throw Object.assign(new Error('AI referenced unsupported evidence.'), { code: 'AI_ANALYSIS_UNAVAILABLE', status: 503 });
-  const issues = raw.issues.map((issue, index) => ({
-    issueId: `ISSUE-${String(index + 1).padStart(3, '0')}`,
-    description: issue.issueDescription,
-    category: category(`${issue.issueTitle} ${issue.issueDescription}`),
-    status: issue.status,
-    responseEvidence: issue.supportingEvidence.join(' ') || 'No submitted response or evidence directly addresses this issue.',
-    reason: issue.reason,
-    evidenceQuality: evidenceQuality(issue),
-    recommendedAction: issue.missingEvidence.length ? issue.missingEvidence.join(' ') : raw.recommendedNextStep
-  }));
-  return { coverageScore: calculateCoverage(issues), issues, summary: raw.overallExplanation, recommendations: [raw.recommendedNextStep], evidenceAssessments: raw.evidenceAssessments.map((entry) => ({ ...entry, analyzedAt: new Date() })), analysisVersion: AI_ANALYSIS_VERSION };
+export { resolutionFor };
+
+export function analyzeCaseLocally(item) {
+  const responseText = item.officialResponse?.text || '';
+  const result = analyzeTexts(
+    item.complaintText || '',
+    responseText,
+    item.officialEvidence || [],
+    {
+      actionTaken: item.officialResponse?.actionTaken || '',
+      officialUpdates: item.officialUpdates || []
+    }
+  );
+
+  const evidenceAssessments = (item.officialEvidence || []).map((entry) => {
+    const existingClass = entry.humanClassification || entry.aiClassification?.classification;
+    const localClass = classifyEvidenceLocally({
+      fileName: entry.fileName || entry.title || '',
+      title: entry.title || '',
+      description: entry.description || '',
+      fileType: entry.fileType || '',
+      evidenceType: entry.evidenceType || 'OFFICIAL_DOCUMENT',
+      hasContent: Boolean(entry.url || entry.documentId || entry.fileSize)
+    });
+
+    const classification = existingClass && existingClass !== 'UNKNOWN' ? existingClass : localClass.classification;
+    const relatedIssues = entry.relatedIssues?.length ? entry.relatedIssues : localClass.relatedIssues;
+    const reason = entry.humanClassification
+      ? `Authority verified classification as ${entry.humanClassification}.`
+      : (entry.aiClassification?.reason && entry.aiClassification?.classification !== 'UNKNOWN'
+        ? entry.aiClassification.reason
+        : localClass.reason);
+
+    return {
+      fileId: String(entry._id),
+      classification,
+      relatedIssues,
+      reason,
+      confidence: entry.confidence ?? localClass.confidence ?? 0.75,
+      analyzedAt: new Date()
+    };
+  });
+
+  const citizenPhotoCount = (item.citizenEvidence || []).length;
+  const officialPhotoCount = (item.officialEvidence || []).filter((e) => (e.fileType || '').startsWith('image/') || e.evidenceType === 'AFTER').length;
+  let summary = result.summary;
+  if (citizenPhotoCount > 0 || officialPhotoCount > 0) {
+    summary += ` Proof summary: ${citizenPhotoCount} citizen photo(s) on record and ${officialPhotoCount} official completion attachment(s).`;
+  }
+
+  return {
+    coverageScore: result.coverageScore,
+    issues: result.issues,
+    summary: summary.slice(0, 2000),
+    recommendations: result.recommendations.slice(0, 8),
+    evidenceAssessments,
+    analysisVersion: LOCAL_ANALYSIS_VERSION,
+    model: LOCAL_ANALYZER_MODEL
+  };
 }
